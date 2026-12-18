@@ -1,0 +1,15 @@
+{
+"name": "dot-player",
+"version": "1.0.0",
+"description": "DOT Player — музыкальный веб-плеер",
+"main": "dot_player.html",
+"scripts": {
+"start": "npx serve -s . -l $PORT"
+},
+"dependencies": {
+"serve": "^14.2.4"
+},
+"engines": {
+"node": ">=18"
+}
+}
