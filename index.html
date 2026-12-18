@@ -1227,6 +1227,9 @@
       </div>
 
       <div class="top-actions">
+        <button class="pill-btn" id="googleAuthBtn" type="button" onclick="toggleGoogleAuth()">
+          <span>🔑 Google</span>
+        </button>
         <label class="pill-btn" for="localFileInput" title="Загрузить MP3, WAV, FLAC, OGG">
           <span>+ Файл</span>
           <input type="file" id="localFileInput" accept=".mp3,.wav,.flac,.ogg,audio/*" multiple hidden onchange="handleLocalFiles(this.files)" />
@@ -1554,21 +1557,170 @@
   <div class="toast" id="toastBox"></div>
   <audio id="localAudio" preload="auto"></audio>
 
-  <script>
-    // Загрузчик YouTube IFrame API
-    (function loadYouTubeIframeAPI() {
-      if (window.YT && window.YT.Player) return;
-      if (document.getElementById("yt-iframe-api-script")) return;
-      const tag = document.createElement("script");
-      tag.id = "yt-iframe-api-script";
-      tag.src = "https://www.youtube.com/iframe_api";
-      tag.async = true;
-      document.head.appendChild(tag);
-    })();
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
-    window.onYouTubeIframeAPIReady = function () {
-      if (typeof initYouTubePlayer === "function") {
-        initYouTubePlayer();
+    const firebaseConfig = {
+      apiKey: "AIzaSyB86q5PwqbWP9jlzzACGqm0yPmCqcircjc",
+      authDomain: "dot-player-cd63a.firebaseapp.com",
+      projectId: "dot-player-cd63a",
+      storageBucket: "dot-player-cd63a.firebasestorage.app",
+      messagingSenderId: "576514877601",
+      appId: "1:576514877601:web:66386007f4dfedb3cae8e0",
+      measurementId: "G-BNQDX68H31"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+
+    let authBusy = false;
+
+    function setAuthError(msg) {
+      const el = document.getElementById("authErrorText");
+      if (el) el.textContent = msg || "";
+    }
+
+    function applyAuthGate(user) {
+      const gate = document.getElementById("authGate");
+      const label = document.getElementById("googleUserLabel");
+      if (user) {
+        document.body.classList.remove("auth-locked");
+        if (gate) gate.classList.add("hidden");
+        const shortName = (user.displayName || user.email || "Аккаунт").split(" ")[0];
+        if (label) label.textContent = `👤 ${shortName}`;
+        const btn = document.getElementById("googleAuthBtn");
+        if (btn) btn.title = `Выйти (${user.email || user.displayName})`;
+        setAuthError("");
+        if (typeof window.onUserAuthenticated === "function") {
+          window.onUserAuthenticated(user);
+        }
+      } else {
+        document.body.classList.add("auth-locked");
+        if (gate) gate.classList.remove("hidden");
+        if (label) label.textContent = "👤 Аккаунт";
+        if (typeof window.onUserSignedOut === "function") {
+          window.onUserSignedOut();
+        }
+      }
+    }
+
+    window.signInWithGoogle = async function () {
+      if (authBusy) return;
+      authBusy = true;
+      const btn = document.getElementById("gateGoogleBtn");
+      if (btn) btn.disabled = true;
+      setAuthError("");
+      try {
+        // Popup работает стабильнее redirect на Render без ошибки "The requested action is invalid"
+        const res = await signInWithPopup(auth, provider);
+        applyAuthGate(res.user);
+        if (typeof showToast === "function") {
+          showToast(`Добро пожаловать, ${res.user.displayName || res.user.email}`);
+        }
+      } catch (err) {
+        const code = err?.code || "";
+        if (code === "auth/popup-blocked") {
+          setAuthError("Браузер заблокировал окно входа. Разреши всплывающие окна для сайта и нажми ещё раз.");
+        } else if (code === "auth/unauthorized-domain") {
+          setAuthError("Домен не добавлен в Firebase → Авторизованные домены.");
+        } else if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+          setAuthError("Окно входа закрыто. Нажми кнопку ещё раз.");
+        } else {
+          setAuthError(`Ошибка входа (${code || "проверь настройки Firebase Auth"}).`);
+        }
+      } finally {
+        authBusy = false;
+        if (btn) btn.disabled = false;
+      }
+    };
+
+    window.signOutGoogle = async function () {
+      try {
+        await signOut(auth);
+        if (typeof showToast === "function") {
+          showToast("Вы вышли из аккаунта");
+        }
+      } catch (_) {
+        setAuthError("Не удалось выйти из аккаунта.");
+      }
+    };
+
+    onAuthStateChanged(auth, (user) => {
+      applyAuthGate(user);
+    });
+  </script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyB86q5PwqbWP9jlzzACGqm0yPmCqcircjc",
+      authDomain: "dot-player-cd63a.firebaseapp.com",
+      projectId: "dot-player-cd63a",
+      storageBucket: "dot-player-cd63a.firebasestorage.app",
+      messagingSenderId: "576514877601",
+      appId: "1:576514877601:web:66386007f4dfedb3cae8e0",
+      measurementId: "G-BNQDX68H31"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const provider = new GoogleAuthProvider();
+    let currentGoogleUser = null;
+
+    function updateGoogleAuthButton(user) {
+      currentGoogleUser = user || null;
+      const btn = document.getElementById("googleAuthBtn");
+      if (!btn) return;
+      if (user) {
+        const shortName = (user.displayName || user.email || "Аккаунт").split(" ")[0];
+        btn.classList.add("active");
+        btn.title = `Вошли как ${user.email || user.displayName}. Нажмите для выхода.`;
+        btn.innerHTML = `<span>✓ ${escapeHtml(shortName)}</span>`;
+      } else {
+        btn.classList.remove("active");
+        btn.title = "Войти через Google";
+        btn.innerHTML = `<span>🔑 Google</span>`;
+      }
+    }
+
+    onAuthStateChanged(auth, (user) => {
+      updateGoogleAuthButton(user);
+    });
+
+    window.toggleGoogleAuth = async function () {
+      try {
+        if (currentGoogleUser) {
+          await signOut(auth);
+          showToast("Вы вышли из Google-аккаунта");
+          return;
+        }
+        const res = await signInWithPopup(auth, provider);
+        updateGoogleAuthButton(res.user);
+        showToast(`Вход выполнен: ${res.user.displayName || res.user.email}`);
+      } catch (err) {
+        const code = err?.code || "";
+        if (code === "auth/unauthorized-domain") {
+          showToast("Добавь домен Render в Authorized domains в Firebase");
+        } else if (code !== "auth/popup-closed-by-user") {
+          showToast("Ошибка входа через Google");
+        }
       }
     };
   </script>
@@ -1628,6 +1780,79 @@
     let pendingYtVideo = null;
     let ytFallbackTried = false;
 
+    // Конфиг Firebase из твоего проекта dot-player
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyB86q5PwqbWP9jlzzACGqm0yPmCqcircJc",
+      authDomain: "dot-player-cd63a.firebaseapp.com",
+      projectId: "dot-player-cd63a",
+      storageBucket: "dot-player-cd63a.firebasestorage.app",
+      messagingSenderId: "576514877601",
+      appId: "1:576514877601:web:66386007f4dfedb3cae8e0",
+      measurementId: "G-BNQDX68H31"
+    };
+
+    let firebaseAuth = null;
+    let currentGoogleUser = null;
+
+    function updateGoogleAuthButton(user) {
+      currentGoogleUser = user || null;
+      const btn = document.getElementById("googleAuthBtn");
+      if (!btn) return;
+      if (user) {
+        const label = user.displayName || user.email || "Аккаунт";
+        btn.innerHTML = `<span>✓ ${escapeHtml(label.split(" ")[0])}</span>`;
+        btn.classList.add("active");
+        btn.title = `Вход выполнен: ${label} (нажми для выхода)`;
+      } else {
+        btn.innerHTML = `<span>🔑 Google</span>`;
+        btn.classList.remove("active");
+        btn.title = "Войти через Google";
+      }
+    }
+
+    function initFirebaseAuth() {
+      try {
+        if (!window.firebase) return;
+        if (!firebase.apps.length) {
+          firebase.initializeApp(FIREBASE_CONFIG);
+        }
+        firebaseAuth = firebase.auth();
+        firebaseAuth.onAuthStateChanged((user) => {
+          updateGoogleAuthButton(user);
+        });
+      } catch (err) {
+        console.warn("Firebase Auth init error:", err);
+      }
+    }
+
+    async function handleGoogleAuth() {
+      if (!firebaseAuth) initFirebaseAuth();
+      if (!firebaseAuth) {
+        showToast("Firebase Auth не загрузился");
+        return;
+      }
+      try {
+        if (currentGoogleUser) {
+          await firebaseAuth.signOut();
+          showToast("Вы вышли из Google-аккаунта");
+          return;
+        }
+        const provider = new firebase.auth.GoogleAuthProvider();
+        const res = await firebaseAuth.signInWithPopup(provider);
+        const name = res?.user?.displayName || res?.user?.email || "Google";
+        showToast(`Вход выполнен: ${name}`);
+      } catch (err) {
+        const code = err?.code || "";
+        if (code === "auth/unauthorized-domain") {
+          showToast("Добавь домен сайта в Firebase → Авторизованные домены");
+        } else if (code === "auth/popup-closed-by-user") {
+          showToast("Окно входа закрыто");
+        } else {
+          showToast(`Ошибка входа: ${code || "проверь настройки Auth"}`);
+        }
+      }
+    }
+
     function setPlaybackStatus(text) {
       const el = document.getElementById("playbackStatus");
       if (el) el.textContent = text;
@@ -1640,6 +1865,34 @@
       box.classList.add("show");
       clearTimeout(box._t);
       box._t = setTimeout(() => box.classList.remove("show"), 2400);
+    }
+
+    function updateGoogleAuthUI(user) {
+      const btn = document.getElementById("googleAuthBtn");
+      const label = document.getElementById("googleAuthLabel");
+      if (!btn || !label) return;
+      if (user) {
+        const name = user.displayName || user.email || "Аккаунт";
+        label.textContent = `👤 ${name.split(" ")[0]}`;
+        btn.classList.add("active");
+        btn.title = `Выйти (${name})`;
+      } else {
+        label.textContent = "🔑 Google";
+        btn.classList.remove("active");
+        btn.title = "Войти через Google";
+      }
+    }
+
+    function handleGoogleAuthClick() {
+      const existing = readJsonStorage("dot_google_user", null);
+      if (existing) {
+        try { localStorage.removeItem("dot_google_user"); } catch (_) {}
+        updateGoogleAuthUI(null);
+        showToast("Вы вышли из Google-аккаунта");
+        return;
+      }
+      // Настройка Firebase Google Auth требует вашего firebaseConfig из console.firebase.google.com
+      showToast("Для входа через Google подключите firebaseConfig (ошибку YouTube 150 он не снимет)");
     }
 
     function escapeHtml(str) {
@@ -1805,14 +2058,9 @@
             const code = ev?.data;
             stopYtProgressLoop();
             if (!state.currentTrack) return;
-            setPlaybackStatus(`Поиск потока (код ${code})...`);
+            setPlaybackStatus(`Поиск аудиопотока (код ${code})...`);
             const streamOk = await playAudioStreamFallback(state.currentTrack);
             if (streamOk) return;
-            if (!ytFallbackTried) {
-              ytFallbackTried = true;
-              const altOk = await tryAlternativeYtTrack(state.currentTrack);
-              if (altOk) return;
-            }
             syncPlayUI(false);
             setPlaybackStatus(`Видео ограничено (${code}) — жми «📺 Видео» или «+ Файл»`);
           }
@@ -1992,33 +2240,6 @@
         return false;
       } finally {
         clearTimeout(timer);
-      }
-    }
-
-    async function tryAlternativeYtTrack(track) {
-      try {
-        const cleanQuery = `${track.artist || ""} ${track.title || ""} lyrics audio`.trim();
-        const items = await fetchCatalogQuery(cleanQuery, 12);
-        // Сначала пробуем не-Topic перезаливы, у которых реже стоит запрет встраивания (150)
-        const candidates = items
-          .filter(it => it.videoId && it.videoId !== track.videoId)
-          .sort((a, b) => Number(!!a.isOriginalSource) - Number(!!b.isOriginalSource));
-
-        const alt = candidates[0];
-        if (!alt) return false;
-        track.videoId = alt.videoId;
-        if (await playAudioStreamFallback(alt)) return true;
-        if (ytReady && ytPlayer && typeof ytPlayer.loadVideoById === "function") {
-          const vol = parseInt(document.getElementById("volBar")?.value || "100", 10);
-          ytPlayer.unMute();
-          ytPlayer.setVolume(vol);
-          ytPlayer.loadVideoById(alt.videoId);
-          setPlaybackStatus("Играет • Резервная версия");
-          return true;
-        }
-        return false;
-      } catch (_) {
-        return false;
       }
     }
 
@@ -2644,6 +2865,7 @@
     }
 
     // Инициализация
+    initFirebaseAuth();
     initVisualizers();
     const savedTheme = localStorage.getItem("dot_theme") || "crimson";
     const themeBtn = document.querySelector(`#themeOpts .chip[data-theme="${savedTheme}"]`);
