@@ -56,6 +56,15 @@
                      linear-gradient(165deg, #0d0d0f 0%, #050506 60%, #0a0a0c 100%);
     }
 
+    body[data-theme="obsidian"] .tab-btn.active,
+    body[data-theme="obsidian"] .accent-btn,
+    body[data-theme="obsidian"] .mini-btn.active,
+    body[data-theme="obsidian"] .lyrics-copy-btn:hover,
+    body[data-theme="obsidian"] .lyrics-exit-btn:hover,
+    body[data-theme="obsidian"] .play-main:hover {
+      color: #0b0b0d;
+    }
+
     body[data-theme="liquid"] {
       --accent: #60a5fa;
       --accent-glow: rgba(96, 165, 250, 0.36);
@@ -1937,21 +1946,42 @@
     async function playAudioStreamFallback(track) {
       if (!track || !track.videoId) return false;
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 4500);
+      const timer = setTimeout(() => ctrl.abort(), 5500);
+      const vid = encodeURIComponent(track.videoId);
+
       const pipedInstances = [
         "https://pipedapi.kavin.rocks",
         "https://pipedapi.adminforge.de",
         "https://api.piped.private.coffee"
       ];
+
+      const invidiousInstances = [
+        "https://inv.nadeko.net",
+        "https://invidious.nerdvpn.de",
+        "https://yt.artemislena.eu"
+      ];
+
+      const pipedTasks = pipedInstances.map(async (base) => {
+        const res = await fetch(`${base}/streams/${vid}`, { signal: ctrl.signal });
+        if (!res.ok) throw new Error("piped stream err");
+        const data = await res.json();
+        const audio = (data.audioStreams || []).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
+        if (!audio || !audio.url) throw new Error("piped no audio");
+        return audio.url;
+      });
+
+      const invidiousTasks = invidiousInstances.map(async (base) => {
+        const res = await fetch(`${base}/api/v1/videos/${vid}`, { signal: ctrl.signal });
+        if (!res.ok) throw new Error("invidious stream err");
+        const data = await res.json();
+        const audioFormats = (data.adaptiveFormats || []).filter(f => f.type && f.type.startsWith("audio/") && f.url);
+        const best = audioFormats.sort((a, b) => (parseInt(b.bitrate, 10) || 0) - (parseInt(a.bitrate, 10) || 0))[0];
+        if (!best || !best.url) throw new Error("invidious no audio");
+        return best.url;
+      });
+
       try {
-        const streamUrl = await Promise.any(pipedInstances.map(async (base) => {
-          const res = await fetch(`${base}/streams/${encodeURIComponent(track.videoId)}`, { signal: ctrl.signal });
-          if (!res.ok) throw new Error("stream err");
-          const data = await res.json();
-          const audio = (data.audioStreams || []).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
-          if (!audio || !audio.url) throw new Error("no audio");
-          return audio.url;
-        }));
+        const streamUrl = await Promise.any([...pipedTasks, ...invidiousTasks]);
         localAudio.src = streamUrl;
         localAudio.volume = (parseInt(document.getElementById("volBar")?.value || "100", 10)) / 100;
         await localAudio.play();
@@ -1967,19 +1997,26 @@
 
     async function tryAlternativeYtTrack(track) {
       try {
-        const cleanQuery = `${track.artist || ""} ${track.title || ""} audio`.trim();
-        const items = await fetchCatalogQuery(cleanQuery, 8);
-        const alt = items.find(it => it.videoId && it.videoId !== track.videoId);
+        const cleanQuery = `${track.artist || ""} ${track.title || ""} lyrics audio`.trim();
+        const items = await fetchCatalogQuery(cleanQuery, 12);
+        // Сначала пробуем не-Topic перезаливы, у которых реже стоит запрет встраивания (150)
+        const candidates = items
+          .filter(it => it.videoId && it.videoId !== track.videoId)
+          .sort((a, b) => Number(!!a.isOriginalSource) - Number(!!b.isOriginalSource));
+
+        const alt = candidates[0];
         if (!alt) return false;
         track.videoId = alt.videoId;
+        if (await playAudioStreamFallback(alt)) return true;
         if (ytReady && ytPlayer && typeof ytPlayer.loadVideoById === "function") {
           const vol = parseInt(document.getElementById("volBar")?.value || "100", 10);
           ytPlayer.unMute();
           ytPlayer.setVolume(vol);
           ytPlayer.loadVideoById(alt.videoId);
+          setPlaybackStatus("Играет • Резервная версия");
           return true;
         }
-        return await playAudioStreamFallback(alt);
+        return false;
       } catch (_) {
         return false;
       }
